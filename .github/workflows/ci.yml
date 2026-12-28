@@ -9,6 +9,8 @@ on:
 jobs:
   verify-project:
     runs-on: ubuntu-latest
+    env:
+         DATABASE_URL: "postgresql://dummy:dummy@localhost:5432/dummy"
 
     steps:
 
@@ -25,8 +27,6 @@ jobs:
         run: npm ci
 
       - name: Validate Prisma Schema
-        env:
-         DATABASE_URL: "postgresql://dummy:dummy@localhost:5432/dummy"
         run: npx prisma validate     
 
       - name: Generate Prisma Client
