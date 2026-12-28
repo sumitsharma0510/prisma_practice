@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE "Book" ADD COLUMN     "UserId" INTEGER;
+
+-- AddForeignKey
+ALTER TABLE "Book" ADD CONSTRAINT "Book_UserId_fkey" FOREIGN KEY ("UserId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
