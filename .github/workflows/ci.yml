@@ -9,6 +9,24 @@ on:
 jobs:
   verify-project:
     runs-on: ubuntu-latest
+
+    services:
+     postgres:
+      image: postgres:17.10
+      env:
+        POSTGRES_USER: ci_user
+        POSTGRES_PASSWORD: ci_password
+        POSTGRES_DB: ci_test_db
+
+      ports:
+       - 5432:5432
+
+      options: >-
+        --health-cmd "pg_isready -U ci_user -d ci_test_db"
+        --health-interval 10s
+        --health-timeout 5s
+        --health-retires 5
+
     env:
          DATABASE_URL: "postgresql://dummy:dummy@localhost:5432/dummy"
 
@@ -31,3 +49,9 @@ jobs:
 
       - name: Generate Prisma Client
         run: npx prisma generate
+
+      - name: Applying Database migrations
+        run:  npx prisma migrate deploy
+
+      - name: Verifying Live Database Connection
+        run: echo "select 1;" | npx prisma db execute --stdin 
