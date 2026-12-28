@@ -28,7 +28,7 @@ jobs:
         --health-retries 5
 
     env:
-         DATABASE_URL: "postgresql://dummy:dummy@localhost:5432/dummy"
+         DATABASE_URL: "postgresql://ci_user:ci_password@localhost:5432/ci_test_db"
 
     steps:
 
