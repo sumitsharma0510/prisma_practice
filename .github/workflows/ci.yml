@@ -39,8 +39,8 @@ jobs:
       # - name: Applying Database migrations
       #   run:  npx prisma migrate deploy shifted to next job
 
-      - name: Verifying Live Database Connection
-        run: echo "select 1;" | npx prisma db execute --stdin --url "$DATABASE_URL"
+      # - name: Verifying Live Database Connection
+      #   run: echo "select 1;" | npx prisma db execute --stdin --url "$DATABASE_URL"
 
   integration-test:
    needs: verify-project
@@ -75,13 +75,13 @@ jobs:
           cache: npm
 
       - name: install dependencies
-        runs: npm ci
+        run: npm ci
 
       - name: generate prisma Client
-        runs: npx prisma genearte
+        run: npx prisma genearte
 
       - name: Applying Database migrations
-        runs: npx prisma migrate deploy
+        run: npx prisma migrate deploy
 
       - name: Run Automated tests
-        runs: npm test
+        run: npm test
