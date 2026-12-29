@@ -75,13 +75,13 @@ jobs:
           cache: npm
 
       - name: install dependencies
-        runs: npm ci
+        run: npm ci
 
       - name: generate prisma Client
-        runs: npx prisma genearte
+        run: npx prisma genearte
 
       - name: Applying Database migrations
-        runs: npx prisma migrate deploy
+        run: npx prisma migrate deploy
 
       - name: Run Automated tests
-        runs: npm test
+        run: npm test
