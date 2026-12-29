@@ -47,17 +47,18 @@ jobs:
    runs-on: ubuntu-latest
 
    services:
-    image: postgres:17.10
-    env:
-      POSTGRES_USER: ci_user
-      POSTGRES_PASSWORD: ci_password
-      POSTGRES_DB: ci_test_db
-    port: 5432:5432
-    options: >-
-      --health-cmd "pg_isready -U ci_user -d ci_test_db"
-      --health-interval 10s
-      --health-timeout 5s
-      --health-retries 5
+    postgres:
+      image: postgres:17.10
+      env:
+        POSTGRES_USER: ci_user
+        POSTGRES_PASSWORD: ci_password
+        POSTGRES_DB: ci_test_db
+        port: 5432:5432
+        options: >-
+         --health-cmd "pg_isready -U ci_user -d ci_test_db"
+         --health-interval 10s
+         --health-timeout 5s
+         --health-retries 5
 
   env:
      DATABASE_URL: "postgresql://ci_user:ci_password@localhost:5432/ci_test_db"
