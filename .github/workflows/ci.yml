@@ -60,10 +60,10 @@ jobs:
          --health-timeout 5s
          --health-retries 5
 
-  env:
-     DATABASE_URL: "postgresql://ci_user:ci_password@localhost:5432/ci_test_db"
+   env:
+       DATABASE_URL: "postgresql://ci_user:ci_password@localhost:5432/ci_test_db"
 
-  steps:
+   steps:
 
       - name: checkout repository code
         uses: actions/checkout@v7
