@@ -6,8 +6,9 @@ on:
   pull_request:
     branches: ["main"]
 
-concurrency: ${{ github.workflow}}- ${{ github.ref}}
-cancel-in-progress: true
+concurrency: 
+  group: ${{ github.workflow}}- ${{ github.ref}}
+  cancel-in-progress: true
 
 jobs:
   verify-project:
@@ -43,7 +44,7 @@ jobs:
 
   integration-test:
    needs: verify-project
-   runs-on: ubantu-latest
+   runs-on: ubuntu-latest
 
    services:
     image: postgres:17.10
