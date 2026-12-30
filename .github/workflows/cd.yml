@@ -28,12 +28,12 @@ jobs:
         run: |
           mkdir -p dist
           tar \
-            --exclude:'./.git' \
-            --execulde:'./.node_modules' \
-            --execulde:'./.github' \
-            --execulde:'./.vscode' \
-            --execulde:'./.tests' \
-            --execulde:'./.dist' \
+            --exclude='./.git' \
+            --exclude='./.node_modules' \
+            --exclude='./.github' \
+            --exclude='./.vscode' \
+            --exclude='./.tests' \
+            --exclude='./.dist' \
             -czf /tmp/release.tar.gz.
           mv /tmp/release.tar.gz dist/release.tar.gz
           cd dist
