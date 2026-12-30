@@ -1,0 +1,117 @@
+name: CD Pipeline
+
+on:
+  push: 
+    branches: ["main"]
+  workflow_dispatch:
+
+
+concurrency:
+ group: ${{github.workflow}}-{{github.ref}}
+ cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: checkout repository code
+        uses: actions/Checkout@v7
+
+      - name: stamp release metadata
+        run: |
+          printf '{"commit":"%s","run_number":"%s","built_at":"%s"}\n' \
+           "${{github.sha}}" "${{github.run_number}}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > build-info.json
+          cat build-info.json
+
+      - name: build immutable release bundle
+        run: |
+          mkdir -p dist
+          tar \
+            --exclude:'./.git' \
+            --execulde:'./.node_modules' \
+            --execulde:'./.github' \
+            --execulde:'./.vscode' \
+            --execulde:'./.tests' \
+            --execulde:'./.dist' \
+            -czf /tmp/release.tar.gz.
+          mv /tmp/release.tar.gz dist/release.tar.gz
+          cd dist
+          sha256sum release.tar.gz > release.tar.gz.sha256
+          cat release.tar.gz.sha256
+
+      - name: upload release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: prisma-practice-release
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error
+
+  deploy-staging:
+    needs: package
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: prisma-practice-release
+          path: dist
+
+      - name: verify artifact integrity (SHA-256)
+        run: |
+          cd dist
+          sha256sum -c release.tar.gz.sha256
+          mkdir unpacked
+          tar -xzf release.tar.gz -C unpacked  
+          cat unpacked/build-info.json
+
+      - name: Deploy To staging
+        env:
+          APP_ENV: ${{vars.APP_ENV}}
+          DEPLOY_URL: ${{vars.DEPLOY_URL}}
+          DEPLOY_TOKEN: ${{secrets.DEPLOY_TOKEN}}
+        run: |
+          if[-z "$DEPLOY_TOKEN"]; then
+              echo "Missing DEPLOY_TOKEN secret for staging "
+              exit 1
+
+          fi
+          echo " Deploying verfied bundle to : $APP_ENV  ($DEPLOY_URL)"
+          echo "Secret masking check : $DEPLOY_TOKEN"
+          echo "Staging Deployment Succeeded."
+
+  deploy-production:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    environment: production
+    steps: 
+      - name: Download exact same release artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: prisma-practice-release
+          path: dist
+
+      - name: Verify artifact intergity (sha256)
+        run: |
+          cd dist
+          sha256sum -c release.tar.gz.sha256
+          mkdir unpacked
+          tar -zxf release.tar.gz -C unpacked
+          cat unpacked.build-info.json
+
+      - name: Deploy to production
+        env:
+        APP_ENV: ${{vars.APP_ENV}}
+        DEPLOY_URL: ${{vars.DEPLOY_URL}}
+        DEPLOY_TOKEN: ${{vars.DEPLOY_TOKEN}}
+        run: |
+          if[ -z "$DEPLOY_TOKEN"]; then
+           echo "Missing DEPLOY_TOKEN secret for production "
+           exit 1
+          fi
+          echo "Deployed verified bundle to : $APP_ENV ($DEPLOY_URL)"
+          echo "Secret masking check: %DEPLOY_TOKEN"
+          echo "Production Deployment Succeeded."
+         
