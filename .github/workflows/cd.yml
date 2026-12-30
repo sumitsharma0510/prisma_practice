@@ -79,7 +79,7 @@ jobs:
 
           # 3. Confirm stamped commit metadata & generated Prisma Client work  
           docker run --rm prisma-practice:${{ github.sha }} cat build-info.json
-          docker run --rm prisma-practice:${{ github.sha }} node -e 'import("@primsa/client").then(()=>console.log("prisma client is OK inside container"))'
+          docker run --rm prisma-practice:${{ github.sha }} node -e 'import("@prisma/client").then(()=>console.log("prisma client is OK inside container"))'
 
 
 
