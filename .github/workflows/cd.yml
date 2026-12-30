@@ -103,9 +103,9 @@ jobs:
 
       - name: Deploy to production
         env:
-        APP_ENV: ${{vars.APP_ENV}}
-        DEPLOY_URL: ${{vars.DEPLOY_URL}}
-        DEPLOY_TOKEN: ${{vars.DEPLOY_TOKEN}}
+          APP_ENV: ${{vars.APP_ENV}}
+          DEPLOY_URL: ${{vars.DEPLOY_URL}}
+          DEPLOY_TOKEN: ${{vars.DEPLOY_TOKEN}}
         run: |
           if[ -z "$DEPLOY_TOKEN"]; then
            echo "Missing DEPLOY_TOKEN secret for production "
