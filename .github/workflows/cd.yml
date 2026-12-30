@@ -73,7 +73,7 @@ jobs:
           DEPLOY_URL: ${{vars.DEPLOY_URL}}
           DEPLOY_TOKEN: ${{secrets.DEPLOY_TOKEN}}
         run: |
-          if[-z "$DEPLOY_TOKEN"]; then
+          if [ -z "$DEPLOY_TOKEN" ]; then
               echo "Missing DEPLOY_TOKEN secret for staging "
               exit 1
 
@@ -107,7 +107,7 @@ jobs:
           DEPLOY_URL: ${{vars.DEPLOY_URL}}
           DEPLOY_TOKEN: ${{vars.DEPLOY_TOKEN}}
         run: |
-          if[ -z "$DEPLOY_TOKEN"]; then
+          if [ -z "$DEPLOY_TOKEN" ]; then
            echo "Missing DEPLOY_TOKEN secret for production "
            exit 1
           fi
