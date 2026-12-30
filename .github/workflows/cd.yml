@@ -99,7 +99,7 @@ jobs:
           sha256sum -c release.tar.gz.sha256
           mkdir unpacked
           tar -zxf release.tar.gz -C unpacked
-          cat unpacked.build-info.json
+          cat unpacked/build-info.json
 
       - name: Deploy to production
         env:
