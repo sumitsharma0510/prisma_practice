@@ -32,8 +32,8 @@ jobs:
         run:  |
           docker build \
             --build-arg BUILD_SHA=${{github.sha}} \
-            -t prisma-practice:${{github.sha}} .
-          docker images prisma-practice:${{github.sha }}
+            -t "$IMAGE_NAME:${{github.sha}}" .
+          docker images "$IMAGE_NAME:${{github.sha}}"
 
          
       - name: Verify conatainer security and runtime
