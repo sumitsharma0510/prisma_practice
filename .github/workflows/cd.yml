@@ -10,46 +10,20 @@ concurrency:
  group: ${{github.workflow}}-{{github.ref}}
  cancel-in-progress: false
 
+env:
+  IMAGE_NAME: ghcr.io/sumitsharma0510/prisma_practice
+
 jobs:
-  package:
-    runs-on: ubuntu-latest
 
-    steps:
-      - name: checkout repository code
-        uses: actions/Checkout@v7
-
-      - name: stamp release metadata
-        run: |
-          printf '{"commit":"%s","run_number":"%s","built_at":"%s"}\n' \
-           "${{github.sha}}" "${{github.run_number}}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > build-info.json
-          cat build-info.json
-
-      - name: build immutable release bundle
-        run: |
-          mkdir -p dist
-          tar \
-            --exclude='./.git' \
-            --exclude='./.node_modules' \
-            --exclude='./.github' \
-            --exclude='./.vscode' \
-            --exclude='./.tests' \
-            --exclude='./.dist' \
-            -czf /tmp/release.tar.gz .
-          mv /tmp/release.tar.gz dist/release.tar.gz
-          cd dist
-          sha256sum release.tar.gz > release.tar.gz.sha256
-          cat release.tar.gz.sha256
-
-      - name: upload release artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: prisma-practice-release
-          path: dist/
-          retention-days: 7
-          if-no-files-found: error
 
   package-docker:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    outputs:
+      image_ref: ${{ steps.push.outputs.image_ref }}
     steps:
       - name: Checkout repository code
         uses: actions/checkout@v7
@@ -61,10 +35,12 @@ jobs:
             -t prisma-practice:${{github.sha}} .
           docker images prisma-practice:${{github.sha }}
 
-      - name: Verigy conatainer security and runtime
+         
+      - name: Verify conatainer security and runtime
         run: |
           #1 confirm non root user
-          USER_NAME=$(docker run --rm prisma-practice:${{github.sha}} whoami)
+
+          USER_NAME=$(docker run --rm "IMAGE_NAME:${{github.sha}}" whoami)
           echo "Container user: $USER_NAME"
           if [ "$USER_NAME" != "node" ]; then
              echo "Security error: container must not run as root!"
@@ -72,83 +48,298 @@ jobs:
 
           fi
           # 2. Confirm .dockerignore kept secrets and Git history out
-          docker run --rm prisma-practice:${{github.sha}} test ! -f .env
-          docker run --rm prisma-practice:${{github.sha}} test ! -f .git
+          docker run --rm "IMAGE_NAME:${{github.sha}}" test ! -f .env
+          docker run --rm "IMAGE_NAME:${{github.sha}}" test ! -f .git
           echo  "Security checked passed no .env and . git inside image"
 
 
           # 3. Confirm stamped commit metadata & generated Prisma Client work  
-          docker run --rm prisma-practice:${{ github.sha }} cat build-info.json
-          docker run --rm prisma-practice:${{ github.sha }} node -e 'import("@prisma/client").then(()=>console.log("prisma client is OK inside container"))'
+          docker run --rm "IMAGE_NAME:${{github.sha}}" cat build-info.json
+          docker run --rm "IMAGE_NAME:${{github.sha}}" node -e 'import("@prisma/client").then(()=>console.log("prisma client is OK inside container"))'
 
 
+      - name: login to GITHUB Conatainer Registry (GHCR)
+        run: |
+          docker push "$IMAGE_NAME:${{ github.sha }}"
+          IMAGE_REF=$(docker inspect --format='{{index.RepoDigests 0}}' "IMAGE_NAME:{{ github.sha }}")
+          if [ -z "$IMAGE_REF" ]; then 
+            echo "failed to capture immutable image digest"
+            exit 1
 
+          fi
+          echo "Published immutable image: $IMAGE_REF"
+          echo "image_ref=$IMAGE_REF" >> "GITHUB_OUTPUT"
 
-  deploy-staging:
-    needs: [package, package-docker]
+  Deploy-staging:
+    needs: package-docker
     runs-on: ubuntu-latest
     environment: staging
+    permissions:
+      contents: read
+      package: write
+
     steps:
-      - name: Download release artifacts
-        uses: actions/download-artifact@v8
-        with:
-          name: prisma-practice-release
-          path: dist
 
-      - name: verify artifact integrity (SHA-256)
+      - name: Login To GHCR
         run: |
-          cd dist
-          sha256sum -c release.tar.gz.sha256
-          mkdir unpacked
-          tar -xzf release.tar.gz -C unpacked  
-          cat unpacked/build-info.json
+          echo "${{ secrets.GITHUB_TOKEN}}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      - name: Deploy To staging
+      - name: Pull & Verify exact immmutable image
         env:
-          APP_ENV: ${{vars.APP_ENV}}
-          DEPLOY_URL: ${{vars.DEPLOY_URL}}
-          DEPLOY_TOKEN: ${{secrets.DEPLOY_TOKEN}}
+          IMAGE_REF: ${{ needs.package-docker.outputs.image_ref }}
+        run: |
+          echo "Pulling exact digest: $IMAGE_REF"
+          docker pull "$IMAGE_REF"
+          docker run --rm "$IMAGE_REF" cat build-info.json
+
+
+      - name: Deploy Stanging
+        env:
+          APP_ENV: ${{ vars.APP_ENV }}
+          DEPLOY_URL: ${{ vars.DEPLOY_URL}}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN}}
+          IMAGE_REF: ${{ needs.package-docker.outputs.image_ref }}
         run: |
           if [ -z "$DEPLOY_TOKEN" ]; then
-              echo "Missing DEPLOY_TOKEN secret for staging "
-              exit 1
-
+            echo "Missing DEPLOY_TOKEN secret for staging!"
+            exit 1
+          
           fi
-          echo " Deploying verfied bundle to : $APP_ENV  ($DEPLOY_URL)"
-          echo "Secret masking check : $DEPLOY_TOKEN"
-          echo "Staging Deployment Succeeded."
+          echo "Deploying $IMAGE_REF to: $APP_ENV ($DEPLOY_URL)"
+          echo "secret masking check: $DEPLOY_TOKEN"
+          echo "Staging Container deployment Succeeded"
 
-
-  deploy-production:
-    needs: deploy-staging
+  Deploy-production:
+    needs: [package-docker, deploy-staging]
     runs-on: ubuntu-latest
     environment: production
-    steps: 
-      - name: Download exact same release artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: prisma-practice-release
-          path: dist
+    permissions:
+     content: read
+     packages: read
 
-      - name: Verify artifact intergity (sha256)
+    steps:
+      - name: Log in to GHCR
         run: |
-          cd dist
-          sha256sum -c release.tar.gz.sha256
-          mkdir unpacked
-          tar -zxf release.tar.gz -C unpacked
-          cat unpacked/build-info.json
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      - name: Deploy to production
+      - name: pull and verify exact same immmutable image
         env:
-          APP_ENV: ${{vars.APP_ENV}}
-          DEPLOY_URL: ${{vars.DEPLOY_URL}}
-          DEPLOY_TOKEN: ${{secrets.DEPLOY_TOKEN}}
+          IMAGE_REF: ${{ needs.package-docker.outputs.image_ref }}
+        run: |
+          echo "Pulling exact digest: $IMAGE_REF"
+          docker pull "$IMAGE_REF"
+          docker run --rm "$IMAGE_REF" cat build-info.json
+
+      - name: deploy to production
+        env: 
+          APP_ENV: ${{ vars.APP_ENV }}
+          DEPLOY_URL: ${{ vars.DEPLOY_URL }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+          IMAGE_REF: ${{ needs.package-docker.outputs.image_ref }}
         run: |
           if [ -z "$DEPLOY_TOKEN" ]; then
-           echo "Missing DEPLOY_TOKEN secret for production "
-           exit 1
+            echo "Missing DEPLOY_TOKEN secret for production"
+            exit 1
+
           fi
-          echo "Deployed verified bundle to : $APP_ENV ($DEPLOY_URL)"
-          echo "Secret masking check: %DEPLOY_TOKEN"
-          echo "Production Deployment Succeeded."
+          echo "Deployment $IMAGE_REF to: $APP_ENV ($DEPLOY_URL)"
+          echo "Secrets masking check: $DEPLOY_TOKEN"
+          echo "Production Container Deployment Succeeded."
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  #  package:
+  #   runs-on: ubuntu-latest
+
+  #   steps:
+  #     - name: checkout repository code
+  #       uses: actions/Checkout@v7
+
+  #     - name: stamp release metadata
+  #       run: |
+  #         printf '{"commit":"%s","run_number":"%s","built_at":"%s"}\n' \
+  #          "${{github.sha}}" "${{github.run_number}}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > build-info.json
+  #         cat build-info.json
+
+  #     - name: build immutable release bundle
+  #       run: |
+  #         mkdir -p dist
+  #         tar \
+  #           --exclude='./.git' \
+  #           --exclude='./.node_modules' \
+  #           --exclude='./.github' \
+  #           --exclude='./.vscode' \
+  #           --exclude='./.tests' \
+  #           --exclude='./.dist' \
+  #           -czf /tmp/release.tar.gz .
+  #         mv /tmp/release.tar.gz dist/release.tar.gz
+  #         cd dist
+  #         sha256sum release.tar.gz > release.tar.gz.sha256
+  #         cat release.tar.gz.sha256
+
+  #     - name: upload release artifact
+  #       uses: actions/upload-artifact@v7
+  #       with:
+  #         name: prisma-practice-release
+  #         path: dist/
+  #         retention-days: 7
+  #         if-no-files-found: error
+
+  # package-docker:
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: read
+  #     packages: write
+
+  #   outputs:
+  #     image_ref: ${{ steps.push.outputs.image_ref }}
+  #   steps:
+  #     - name: Checkout repository code
+  #       uses: actions/checkout@v7
+
+  #     - name: Build immutable docker image
+  #       run:  |
+  #         docker build \
+  #           --build-arg BUILD_SHA=${{github.sha}} \
+  #           -t prisma-practice:${{github.sha}} .
+  #         docker images prisma-practice:${{github.sha }}
+
          
+  #     - name: Verify conatainer security and runtime
+  #       run: |
+  #         #1 confirm non root user
+  #         USER_NAME=$(docker run --rm prisma-practice:${{github.sha}} whoami)
+  #         echo "Container user: $USER_NAME"
+  #         if [ "$USER_NAME" != "node" ]; then
+  #            echo "Security error: container must not run as root!"
+  #            exit 1
+
+  #         fi
+  #         # 2. Confirm .dockerignore kept secrets and Git history out
+  #         docker run --rm prisma-practice:${{github.sha}} test ! -f .env
+  #         docker run --rm prisma-practice:${{github.sha}} test ! -f .git
+  #         echo  "Security checked passed no .env and . git inside image"
+
+
+  #         # 3. Confirm stamped commit metadata & generated Prisma Client work  
+  #         docker run --rm prisma-practice:${{ github.sha }} cat build-info.json
+  #         docker run --rm prisma-practice:${{ github.sha }} node -e 'import("@prisma/client").then(()=>console.log("prisma client is OK inside container"))'
+
+
+
+
+  # deploy-staging:
+  #   needs: [package, package-docker]
+  #   runs-on: ubuntu-latest
+  #   environment: staging
+  #   steps:
+  #     - name: Download release artifacts
+  #       uses: actions/download-artifact@v8
+  #       with:
+  #         name: prisma-practice-release
+  #         path: dist
+
+  #     - name: verify artifact integrity (SHA-256)
+  #       run: |
+  #         cd dist
+  #         sha256sum -c release.tar.gz.sha256
+  #         mkdir unpacked
+  #         tar -xzf release.tar.gz -C unpacked  
+  #         cat unpacked/build-info.json
+
+  #     - name: Deploy To staging
+  #       env:
+  #         APP_ENV: ${{vars.APP_ENV}}
+  #         DEPLOY_URL: ${{vars.DEPLOY_URL}}
+  #         DEPLOY_TOKEN: ${{secrets.DEPLOY_TOKEN}}
+  #       run: |
+  #         if [ -z "$DEPLOY_TOKEN" ]; then
+  #             echo "Missing DEPLOY_TOKEN secret for staging "
+  #             exit 1
+
+  #         fi
+  #         echo " Deploying verfied bundle to : $APP_ENV  ($DEPLOY_URL)"
+  #         echo "Secret masking check : $DEPLOY_TOKEN"
+  #         echo "Staging Deployment Succeeded."
+
+
+  # deploy-production:
+  #   needs: deploy-staging
+  #   runs-on: ubuntu-latest
+  #   environment: production
+  #   steps: 
+  #     - name: Download exact same release artifact
+  #       uses: actions/download-artifact@v8
+  #       with:
+  #         name: prisma-practice-release
+  #         path: dist
+
+  #     - name: Verify artifact intergity (sha256)
+  #       run: |
+  #         cd dist
+  #         sha256sum -c release.tar.gz.sha256
+  #         mkdir unpacked
+  #         tar -zxf release.tar.gz -C unpacked
+  #         cat unpacked/build-info.json
+
+  #     - name: Deploy to production
+  #       env:
+  #         APP_ENV: ${{vars.APP_ENV}}
+  #         DEPLOY_URL: ${{vars.DEPLOY_URL}}
+  #         DEPLOY_TOKEN: ${{secrets.DEPLOY_TOKEN}}
+  #       run: |
+  #         if [ -z "$DEPLOY_TOKEN" ]; then
+  #          echo "Missing DEPLOY_TOKEN secret for production "
+  #          exit 1
+  #         fi
+  #         echo "Deployed verified bundle to : $APP_ENV ($DEPLOY_URL)"
+  #         echo "Secret masking check: %DEPLOY_TOKEN"
+  #         echo "Production Deployment Succeeded."
+         
+
+  
