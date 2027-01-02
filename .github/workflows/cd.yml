@@ -65,7 +65,7 @@ jobs:
         id: push
         run: |
           docker push "$IMAGE_NAME:${{ github.sha }}"
-          IMAGE_REF=$(docker inspect --format='{{index.RepoDigests 0}}' "$IMAGE_NAME:{{ github.sha }}")
+          IMAGE_REF=$(docker inspect --format='{{index.RepoDigests 0}}' "$IMAGE_NAME:${{ github.sha }}")
           if [ -z "$IMAGE_REF" ]; then 
             echo "failed to capture immutable image digest"
             exit 1
