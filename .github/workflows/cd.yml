@@ -57,8 +57,12 @@ jobs:
           docker run --rm "$IMAGE_NAME:${{github.sha}}" cat build-info.json
           docker run --rm "$IMAGE_NAME:${{github.sha}}" node -e 'import("@prisma/client").then(()=>console.log("prisma client is OK inside container"))'
 
+      - name: Log in to GitHub Container Registry (GHCR)
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
-      - name: login to GITHUB Conatainer Registry (GHCR)
+      - name: Push verified image & capture immutable digest
+        id: push
         run: |
           docker push "$IMAGE_NAME:${{ github.sha }}"
           IMAGE_REF=$(docker inspect --format='{{index.RepoDigests 0}}' "IMAGE_NAME:{{ github.sha }}")
