@@ -72,7 +72,7 @@ jobs:
 
           fi
           echo "Published immutable image: $IMAGE_REF"
-          echo "image_ref=$IMAGE_REF" >> "GITHUB_OUTPUT"
+          echo "image_ref=$IMAGE_REF" >> "$GITHUB_OUTPUT"
 
   Deploy-staging:
     needs: package-docker
