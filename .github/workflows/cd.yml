@@ -40,7 +40,7 @@ jobs:
         run: |
           #1 confirm non root user
 
-          USER_NAME=$(docker run --rm "IMAGE_NAME:${{github.sha}}" whoami)
+          USER_NAME=$(docker run --rm "$IMAGE_NAME:${{github.sha}}" whoami)
           echo "Container user: $USER_NAME"
           if [ "$USER_NAME" != "node" ]; then
              echo "Security error: container must not run as root!"
