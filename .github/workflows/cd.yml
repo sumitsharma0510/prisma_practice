@@ -48,14 +48,14 @@ jobs:
 
           fi
           # 2. Confirm .dockerignore kept secrets and Git history out
-          docker run --rm "IMAGE_NAME:${{github.sha}}" test ! -f .env
-          docker run --rm "IMAGE_NAME:${{github.sha}}" test ! -f .git
+          docker run --rm "$IMAGE_NAME:${{github.sha}}" test ! -f .env
+          docker run --rm "$IMAGE_NAME:${{github.sha}}" test ! -f .git
           echo  "Security checked passed no .env and . git inside image"
 
 
           # 3. Confirm stamped commit metadata & generated Prisma Client work  
-          docker run --rm "IMAGE_NAME:${{github.sha}}" cat build-info.json
-          docker run --rm "IMAGE_NAME:${{github.sha}}" node -e 'import("@prisma/client").then(()=>console.log("prisma client is OK inside container"))'
+          docker run --rm "$IMAGE_NAME:${{github.sha}}" cat build-info.json
+          docker run --rm "$IMAGE_NAME:${{github.sha}}" node -e 'import("@prisma/client").then(()=>console.log("prisma client is OK inside container"))'
 
 
       - name: login to GITHUB Conatainer Registry (GHCR)
